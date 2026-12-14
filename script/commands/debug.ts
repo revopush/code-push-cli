@@ -3,7 +3,6 @@
 
 import * as childProcess from "child_process";
 import * as cli from "../../script/types/cli";
-import * as path from "path";
 
 const simctl = require("simctl");
 const which = require("which");
@@ -64,30 +63,42 @@ class AndroidDebugPlatform implements IDebugPlatform {
   }
 }
 
+// `xcrun simctl list devices --json` groups devices in an object keyed by runtime id
+export function getBootedSimulatorId(simctlList: any): string | undefined {
+  const devices: any[] = Object.values(simctlList.devices ?? {}).flat();
+  return devices.find((device: any) => device.state === "Booted")?.udid;
+}
+
 class iOSDebugPlatform implements IDebugPlatform {
-  private getSimulatorID(): string {
-    const output: any = simctl.list({ devices: true, silent: true });
-    const simulators: string[] = output.json.devices
-      .map((platform: any) => platform.devices)
-      .reduce((prev: any, next: any) => prev.concat(next))
-      .filter((device: any) => device.state === "Booted")
-      .map((device: any) => device.id);
-
-    return simulators[0];
-  }
-
   public getLogProcess(): any {
     if (process.platform !== "darwin") {
       throw new Error("iOS debug logs can only be viewed on OS X.");
     }
 
-    const simulatorID: string = this.getSimulatorID();
+    const output: any = simctl.list({ devices: true, silent: true });
+    if (!output.json) {
+      throw new Error("Could not list iOS simulators. Check that Xcode and its command line tools are installed.");
+    }
+
+    const simulatorID = getBootedSimulatorId(output.json);
     if (!simulatorID) {
       throw new Error("No iOS simulators found. Re-run this command after starting one.");
     }
 
-    const logFilePath: string = path.join(process.env.HOME, "Library/Logs/CoreSimulator", simulatorID, "system.log");
-    return childProcess.spawn("tail", ["-f", logFilePath]);
+    // Simulators no longer write a system.log: read the unified log instead
+    return childProcess.spawn("xcrun", [
+      "simctl",
+      "spawn",
+      simulatorID,
+      "log",
+      "stream",
+      "--style",
+      "compact",
+      "--level",
+      "debug",
+      "--predicate",
+      `eventMessage CONTAINS "${logMessagePrefix.trim()}"`,
+    ]);
   }
 
   public normalizeLogMessage(message: string): string {
@@ -136,9 +147,19 @@ export default function (command: cli.IDebugCommand): Promise<void> {
       console.log(`Listening for ${platform} debug logs (Press CTRL+C to exit)`);
 
       logProcess.stdout.on("data", processLogData.bind(debugPlatform));
-      logProcess.stderr.on("data", reject);
 
-      logProcess.on("close", resolve);
+      // Log tools print warnings on stderr while they keep running (`log stream` does at startup),
+      // so only treat stderr as the failure reason when the process exits with an error
+      let stderr = "";
+      logProcess.stderr.on("data", (data: Buffer) => (stderr += data.toString()));
+      logProcess.on("error", reject);
+      logProcess.on("close", (code: number | null) => {
+        if (code) {
+          reject(new Error(stderr.trim() || `The ${platform} log process exited with code ${code}.`));
+        } else {
+          resolve();
+        }
+      });
     } catch (e) {
       reject(e);
     }
