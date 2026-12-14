@@ -42,7 +42,7 @@
     "properties": "^1.2.1",
     "protobufjs": "^8.8.1",
     "semver": "^7.5.3",
-    "simctl": "^2.0.3",
+    "simctl": "^3.0.0",
     "superagent": "^8.0.9",
     "which": "^1.2.7",
     "wordwrap": "1.0.0",
