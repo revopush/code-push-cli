@@ -16,7 +16,7 @@ describe("sign", () => {
   let releaseFolder: string;
   let signatureFile: string;
 
-  before(() => {
+  beforeAll(() => {
     keys = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
   });
 
