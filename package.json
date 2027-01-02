@@ -15,6 +15,10 @@
   "bin": {
     "revopush": "./bin/script/cli.js"
   },
+  "files": [
+    "bin/script",
+    "README.md"
+  ],
   "repository": {
     "type": "git",
     "url": "https://github.com/revopush/code-push-cli"
