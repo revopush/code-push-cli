@@ -1,4 +1,4 @@
-// Loaded before any test (see .mocharc.json): point the CLI's config file at an empty home directory,
+// Loaded before any test (see vitest.config.mjs): point the CLI's config file at an empty home directory,
 // so tests can never pick up a real ~/.revopush.config and talk to a real server
 import * as fs from "fs";
 import * as os from "os";
